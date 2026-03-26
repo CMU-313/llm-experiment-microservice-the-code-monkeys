@@ -1,34 +1,45 @@
+import json
+import os
+from ollama import Client
+
+# Initialize the Ollama client
+OLLAMA_URL = os.getenv("OLLAMA_HOST", "localhost:11434")
+client = Client(host=OLLAMA_URL)
+MODEL_NAME = "llama3.1:8b"
+
+
 def translate_content(content: str) -> tuple[bool, str]:
-    if content == "这是一条中文消息":
-        return False, "This is a Chinese message"
-    if content == "Ceci est un message en français":
-        return False, "This is a French message"
-    if content == "Esta es un mensaje en español":
-        return False, "This is a Spanish message"
-    if content == "Esta é uma mensagem em português":
-        return False, "This is a Portuguese message"
-    if content  == "これは日本語のメッセージです":
-        return False, "This is a Japanese message"
-    if content == "이것은 한국어 메시지입니다":
-        return False, "This is a Korean message"
-    if content == "Dies ist eine Nachricht auf Deutsch":
-        return False, "This is a German message"
-    if content == "Questo è un messaggio in italiano":
-        return False, "This is an Italian message"
-    if content == "Это сообщение на русском":
-        return False, "This is a Russian message"
-    if content == "هذه رسالة باللغة العربية":
-        return False, "This is an Arabic message"
-    if content == "यह हिंदी में संदेश है":
-        return False, "This is a Hindi message"
-    if content == "นี่คือข้อความภาษาไทย":
-        return False, "This is a Thai message"
-    if content == "Bu bir Türkçe mesajdır":
-        return False, "This is a Turkish message"
-    if content == "Đây là một tin nhắn bằng tiếng Việt":
-        return False, "This is a Vietnamese message"
-    if content == "Esto es un mensaje en catalán":
-        return False, "This is a Catalan message"
-    if content == "This is an English message":
-        return True, "This is an English message"
-    return True, content
+    context = """You are a language classification and translation assistant.
+    Analyze the user's text and provide a JSON response with two keys:
+    1. "is_english": a boolean (true if the text is primarily English, false otherwise).
+    2. "translation": a string (the English translation of the text. If it is already in English, output the original text).
+    Respond ONLY with valid JSON."""
+
+    try:
+        response = client.chat(
+            model=MODEL_NAME,
+            messages=[
+                {"role": "system", "content": context},
+                {"role": "user", "content": content}
+            ],
+            format="json"
+        )
+
+        result_text = response.message.content.strip()
+        result = json.loads(result_text)
+
+        is_english = result.get("is_english", False)
+        translation = result.get("translation", "")
+
+        # Enforce type checking
+        if not isinstance(is_english, bool):
+            is_english = str(is_english).lower() in ['true', '1', 'yes']
+        if not isinstance(translation, str):
+            translation = str(translation)
+
+        return is_english, translation
+
+    except Exception:
+        # FALLBACK: If the LLM gives gibberish, times out, or returns bad JSON,
+        # simply assume it's English and return the original content.
+        return True, content
